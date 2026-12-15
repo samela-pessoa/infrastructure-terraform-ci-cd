@@ -1,0 +1,37 @@
+# Destrói o ambiente dev. Troque "exemplo" pelo nome do seu produto.
+# Copiar para .github/workflows/ do repositório de infraestrutura. Só roda manualmente.
+name: exemplo-infra-destroy-dev
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmacao:
+        description: Para destruir, digite o nome do ambiente (dev)
+        type: string
+        required: true
+
+# Mesma fila da criação, para as duas não rodarem juntas.
+concurrency:
+  group: exemplo-infra-dev-entrega
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  pipeline:
+    uses: samela-pessoa/infrastructure-terraform-ci-cd/.github/workflows/pipeline.yml@main
+    with:
+      produto: exemplo
+      componente: infra
+      ambiente: dev
+      branchDoAmbiente: main
+      operacao: destruir
+      confirmacao: ${{ inputs.confirmacao }}
+      gates: lint=block testes=block # exceção: neste repositório, lint e testes reprovam
+      variaveis: '{"ssh_public_key": "${{ vars.SSH_PUBLIC_KEY }}"}'
+    secrets:
+      tokenModulos: ${{ secrets.TOKEN_MODULOS }}
+      azureClientId: ${{ secrets.AZURE_CLIENT_ID }}
+      azureTenantId: ${{ secrets.AZURE_TENANT_ID }}
+      azureSubscriptionId: ${{ secrets.AZURE_SUBSCRIPTION_ID }}

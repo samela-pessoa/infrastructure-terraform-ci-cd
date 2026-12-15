@@ -1,0 +1,25 @@
+# Variáveis lidas pelo script comum. O Azure DevOps as entrega como variáveis de ambiente.
+parameters:
+  - name: contexto
+    displayName: Contexto (produto, componente, ambiente, branch)
+    type: object
+  - name: opcoes
+    displayName: Opções (operacao, confirmacao, gates, variaveis, serviceConnection, poolsPorJob)
+    type: object
+
+variables:
+  PRODUTO: ${{ parameters.contexto.produto }}
+  COMPONENTE: ${{ parameters.contexto.componente }}
+  AMBIENTE: ${{ parameters.contexto.ambiente }}
+  BRANCH_DO_AMBIENTE: ${{ parameters.contexto.branch }}
+  OPERACAO: ${{ parameters.opcoes.operacao }}
+  CONFIRMACAO: ${{ parameters.opcoes.confirmacao }}
+  GATES: ${{ parameters.opcoes.gates }}
+  REF_ATUAL: $(Build.SourceBranch)
+  ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
+    PULL_REQUEST: 'true'
+  ${{ else }}:
+    PULL_REQUEST: 'false'
+  DIR_INFRA: $(Pipeline.Workspace)/s/infra
+  DIR_TEMPLATES: $(Pipeline.Workspace)/s/templates
+  DIR_RESULTADOS: $(Pipeline.Workspace)/resultados

@@ -1,0 +1,47 @@
+# Estágio Deploy: aplica o plan depois da aprovação configurada no environment. Só na branch do ambiente.
+parameters:
+  - name: contexto
+    displayName: Contexto (produto, componente, ambiente, branch)
+    type: object
+  - name: opcoes
+    displayName: Opções (operacao, confirmacao, gates, variaveis, serviceConnection, poolsPorJob)
+    type: object
+
+stages:
+  - stage: Deploy
+    displayName: Deploy
+    dependsOn: Plan
+    condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'), eq(variables['Build.SourceBranch'], 'refs/heads/${{ parameters.contexto.branch }}'))
+    variables:
+      - template: ../variables/contexto.yml
+        parameters:
+          contexto: ${{ parameters.contexto }}
+          opcoes: ${{ parameters.opcoes }}
+    jobs:
+      - deployment: Deploy
+        displayName: Deploy
+        ${{ if containsKey(parameters.opcoes.poolsPorJob, 'deploy') }}:
+          pool: ${{ parameters.opcoes.poolsPorJob.deploy }}
+        ${{ else }}:
+          pool:
+            vmImage: ubuntu-latest
+        environment: ${{ parameters.contexto.ambiente }}
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: none
+                - template: ../steps/baixar-repositorios.yml
+                - task: DownloadPipelineArtifact@2
+                  displayName: Baixar plan
+                  inputs:
+                    artifactName: tfplan
+                    targetPath: $(Pipeline.Workspace)/s/infra/environments/${{ parameters.contexto.ambiente }}
+                - template: ../steps/executar-com-login.yml
+                  parameters:
+                    comando: deploy
+                    titulo: Deploy
+                    serviceConnection: ${{ parameters.opcoes.serviceConnection }}
+                - template: ../steps/publicar-resultados.yml
+                  parameters:
+                    job: deploy

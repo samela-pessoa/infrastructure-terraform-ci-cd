@@ -1,0 +1,34 @@
+# Cria e atualiza o ambiente dev. Troque "exemplo" pelo nome do seu produto.
+# Copiar para .github/workflows/ do repositório de infraestrutura.
+name: exemplo-infra-dev
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# Entregas do mesmo ambiente entram na mesma fila; cada pull request tem a sua.
+concurrency:
+  group: exemplo-infra-dev-${{ github.event_name == 'pull_request' && github.ref || 'entrega' }}
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  pipeline:
+    uses: samela-pessoa/infrastructure-terraform-ci-cd/.github/workflows/pipeline.yml@main
+    with:
+      produto: exemplo
+      componente: infra
+      ambiente: dev
+      branchDoAmbiente: main
+      operacao: criar
+      gates: lint=block testes=block # exceção: neste repositório, lint e testes reprovam
+      variaveis: '{"ssh_public_key": "${{ vars.SSH_PUBLIC_KEY }}"}'
+    secrets:
+      tokenModulos: ${{ secrets.TOKEN_MODULOS }}
+      azureClientId: ${{ secrets.AZURE_CLIENT_ID }}
+      azureTenantId: ${{ secrets.AZURE_TENANT_ID }}
+      azureSubscriptionId: ${{ secrets.AZURE_SUBSCRIPTION_ID }}

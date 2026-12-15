@@ -1,0 +1,46 @@
+# Estágio Resumo: monta o relatório da execução. Roda sempre, exceto se for cancelada.
+parameters:
+  - name: contexto
+    displayName: Contexto (produto, componente, ambiente, branch)
+    type: object
+  - name: opcoes
+    displayName: Opções (operacao, confirmacao, gates, variaveis, serviceConnection, poolsPorJob)
+    type: object
+
+stages:
+  - stage: Resumo
+    displayName: Resumo
+    dependsOn: [Quality, Plan, Deploy]
+    condition: not(canceled())
+    variables:
+      - template: ../variables/contexto.yml
+        parameters:
+          contexto: ${{ parameters.contexto }}
+          opcoes: ${{ parameters.opcoes }}
+    jobs:
+      - job: Resumo
+        displayName: Resumo
+        # Erro no relatório não derruba a entrega.
+        continueOnError: true
+        ${{ if containsKey(parameters.opcoes.poolsPorJob, 'resumo') }}:
+          pool: ${{ parameters.opcoes.poolsPorJob.resumo }}
+        ${{ else }}:
+          pool:
+            vmImage: ubuntu-latest
+        steps:
+          - checkout: templates
+            displayName: Baixar templates
+            path: s/templates
+          - task: DownloadPipelineArtifact@2
+            displayName: Baixar resultados
+            continueOnError: true
+            inputs:
+              itemPattern: resultados-*/**
+              targetPath: $(Pipeline.Workspace)/resultados
+          - bash: |
+              set -eu
+              arquivo="$(Agent.TempDirectory)/resumo.md"
+              sh "$DIR_TEMPLATES/scripts/terraform.sh" resumo > "$arquivo"
+              cat "$arquivo"
+              echo "##vso[task.uploadsummary]$arquivo"
+            displayName: Resumo

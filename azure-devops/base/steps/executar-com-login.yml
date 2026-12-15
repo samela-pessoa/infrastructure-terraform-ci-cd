@@ -1,0 +1,36 @@
+# Roda um comando do script comum com login no Azure por federação de identidade, sem senha guardada.
+parameters:
+  - name: comando
+    displayName: Comando do terraform.sh
+    type: string
+  - name: titulo
+    displayName: Nome exibido no passo
+    type: string
+  - name: serviceConnection
+    displayName: Service connection do Azure
+    type: string
+  - name: variaveis
+    displayName: JSON com variáveis do Terraform
+    type: string
+    default: ''
+
+steps:
+  - task: AzureCLI@2
+    displayName: ${{ parameters.titulo }}
+    inputs:
+      azureSubscription: ${{ parameters.serviceConnection }}
+      scriptType: bash
+      scriptLocation: inlineScript
+      addSpnToEnvironment: true
+      inlineScript: |
+        set -eu
+        export ARM_USE_OIDC=true
+        export ARM_CLIENT_ID="$servicePrincipalId"
+        export ARM_TENANT_ID="$tenantId"
+        export ARM_OIDC_TOKEN="$idToken"
+        ARM_SUBSCRIPTION_ID="$(az account show --query id -o tsv)"
+        export ARM_SUBSCRIPTION_ID
+        sh "$DIR_TEMPLATES/scripts/terraform.sh" ${{ parameters.comando }}
+    env:
+      TOKEN_MODULOS: $(TOKEN_MODULOS)
+      VARIAVEIS: ${{ parameters.variaveis }}

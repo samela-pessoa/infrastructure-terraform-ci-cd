@@ -1,0 +1,30 @@
+# Destrói o ambiente dev. Troque "exemplo" pelo nome do seu produto.
+# Copiar para a raiz do repositório de infraestrutura. Nome da pipeline: exemplo-infra-destroy-dev. Só roda manualmente.
+trigger: none
+pr: none
+
+parameters:
+  - name: confirmacao
+    displayName: Para destruir, digite o nome do ambiente (dev)
+    type: string
+
+resources:
+  repositories:
+    - repository: templates
+      type: github
+      name: samela-pessoa/infrastructure-terraform-ci-cd
+      endpoint: github-samela-pessoa
+      ref: refs/heads/main
+
+extends:
+  template: azure-devops/pipeline.yml@templates
+  parameters:
+    produto: exemplo
+    componente: infra
+    ambiente: dev
+    branchDoAmbiente: main
+    operacao: destruir
+    confirmacao: ${{ parameters.confirmacao }}
+    gates: lint=block testes=block # exceção: neste repositório, lint e testes reprovam
+    variaveis: '{"ssh_public_key": "$(SSH_PUBLIC_KEY)"}'
+    serviceConnection: sc-exemplo-dev

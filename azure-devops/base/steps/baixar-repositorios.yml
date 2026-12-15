@@ -1,0 +1,8 @@
+# Baixa este repositório em s/templates e o de infraestrutura em s/infra.
+steps:
+  - checkout: templates
+    displayName: Baixar templates
+    path: s/templates
+  - checkout: self
+    displayName: Baixar infraestrutura
+    path: s/infra

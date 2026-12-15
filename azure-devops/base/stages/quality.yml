@@ -1,0 +1,64 @@
+# Estágio Quality: opções, lint, validate, testes e segurança, em toda execução.
+parameters:
+  - name: contexto
+    displayName: Contexto (produto, componente, ambiente, branch)
+    type: object
+  - name: opcoes
+    displayName: Opções (operacao, confirmacao, gates, variaveis, serviceConnection, poolsPorJob)
+    type: object
+
+stages:
+  - stage: Quality
+    displayName: Quality
+    variables:
+      - template: ../variables/contexto.yml
+        parameters:
+          contexto: ${{ parameters.contexto }}
+          opcoes: ${{ parameters.opcoes }}
+    jobs:
+      - job: Quality
+        displayName: Quality
+        ${{ if containsKey(parameters.opcoes.poolsPorJob, 'quality') }}:
+          pool: ${{ parameters.opcoes.poolsPorJob.quality }}
+        ${{ else }}:
+          pool:
+            vmImage: ubuntu-latest
+        steps:
+          - template: ../steps/baixar-repositorios.yml
+          - template: ../steps/executar.yml
+            parameters:
+              comando: validar-opcoes
+              titulo: Validar opções
+          - template: ../steps/executar.yml
+            parameters:
+              comando: lint
+              titulo: Lint
+          - template: ../steps/executar.yml
+            parameters:
+              comando: validate
+              titulo: Validate
+          - template: ../steps/executar.yml
+            parameters:
+              comando: testes
+              titulo: Testes
+          - template: ../steps/publicar-resultados.yml
+            parameters:
+              job: quality
+
+      - job: Seguranca
+        displayName: Segurança
+        dependsOn: []
+        ${{ if containsKey(parameters.opcoes.poolsPorJob, 'seguranca') }}:
+          pool: ${{ parameters.opcoes.poolsPorJob.seguranca }}
+        ${{ else }}:
+          pool:
+            vmImage: ubuntu-latest
+        steps:
+          - template: ../steps/baixar-repositorios.yml
+          - template: ../steps/executar.yml
+            parameters:
+              comando: seguranca
+              titulo: Segurança
+          - template: ../steps/publicar-resultados.yml
+            parameters:
+              job: seguranca

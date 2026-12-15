@@ -1,0 +1,257 @@
+# Entrada única: monta os estágios Quality, Plan, Deploy e Resumo.
+name: pipeline
+
+on:
+  workflow_call:
+    inputs:
+      produto:
+        description: Produto
+        type: string
+        required: true
+      componente:
+        description: Componente
+        type: string
+        required: true
+      ambiente:
+        description: "Ambiente: dev, test ou prod"
+        type: string
+        required: true
+      branchDoAmbiente:
+        description: Branch que libera Plan e Deploy
+        type: string
+        default: main
+      operacao:
+        description: "Operação: criar ou destruir"
+        type: string
+        default: criar
+      confirmacao:
+        description: Na destruição, repete o nome do ambiente
+        type: string
+        default: ""
+      gates:
+        description: "Exceções de lint, testes e seguranca. Exemplo: testes=block"
+        type: string
+        default: ""
+      variaveis:
+        description: JSON com variáveis do Terraform que não ficam no tfvars
+        type: string
+        default: ""
+      poolsPorJob:
+        description: JSON com o runner de cada job (quality, seguranca, plan, deploy, resumo)
+        type: string
+        default: "{}"
+    secrets:
+      tokenModulos:
+        description: Token de leitura, só se este repositório ou os de módulos forem privados
+        required: false
+      azureClientId:
+        description: Client ID da identidade com credencial federada
+        required: true
+      azureTenantId:
+        description: Tenant ID
+        required: true
+      azureSubscriptionId:
+        description: Subscription ID
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  PRODUTO: ${{ inputs.produto }}
+  COMPONENTE: ${{ inputs.componente }}
+  AMBIENTE: ${{ inputs.ambiente }}
+  BRANCH_DO_AMBIENTE: ${{ inputs.branchDoAmbiente }}
+  OPERACAO: ${{ inputs.operacao }}
+  CONFIRMACAO: ${{ inputs.confirmacao }}
+  GATES: ${{ inputs.gates }}
+  REF_ATUAL: ${{ github.ref }}
+  PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
+  DIR_INFRA: ${{ github.workspace }}/infra
+  DIR_RESULTADOS: ${{ github.workspace }}/resultados
+
+jobs:
+  quality:
+    name: Quality
+    runs-on: ${{ fromJSON(inputs.poolsPorJob).quality || 'ubuntu-latest' }}
+    steps:
+      - name: Baixar templates
+        uses: actions/checkout@v7
+        with:
+          repository: samela-pessoa/infrastructure-terraform-ci-cd
+          ref: main
+          token: ${{ secrets.tokenModulos || github.token }}
+          path: templates
+          persist-credentials: false
+      - name: Validar opções
+        run: sh templates/scripts/terraform.sh validar-opcoes
+      - name: Baixar infraestrutura
+        uses: actions/checkout@v7
+        with:
+          path: infra
+          persist-credentials: false
+      - name: Lint
+        run: sh templates/scripts/terraform.sh lint
+      - name: Validate
+        run: sh templates/scripts/terraform.sh validate
+        env:
+          TOKEN_MODULOS: ${{ secrets.tokenModulos }}
+      - name: Testes
+        run: sh templates/scripts/terraform.sh testes
+        env:
+          TOKEN_MODULOS: ${{ secrets.tokenModulos }}
+      - name: Publicar resultados
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: resultados-quality
+          path: resultados
+          overwrite: true
+
+  seguranca:
+    name: Segurança
+    runs-on: ${{ fromJSON(inputs.poolsPorJob).seguranca || 'ubuntu-latest' }}
+    steps:
+      - name: Baixar templates
+        uses: actions/checkout@v7
+        with:
+          repository: samela-pessoa/infrastructure-terraform-ci-cd
+          ref: main
+          token: ${{ secrets.tokenModulos || github.token }}
+          path: templates
+          persist-credentials: false
+      - name: Baixar infraestrutura
+        uses: actions/checkout@v7
+        with:
+          path: infra
+          persist-credentials: false
+      - name: Segurança
+        run: sh templates/scripts/terraform.sh seguranca
+        env:
+          TOKEN_MODULOS: ${{ secrets.tokenModulos }}
+      - name: Publicar resultados
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: resultados-seguranca
+          path: resultados
+          overwrite: true
+
+  plan:
+    name: Plan
+    needs: [quality, seguranca]
+    if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', inputs.branchDoAmbiente)
+    runs-on: ${{ fromJSON(inputs.poolsPorJob).plan || 'ubuntu-latest' }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ secrets.azureClientId }}
+      ARM_TENANT_ID: ${{ secrets.azureTenantId }}
+      ARM_SUBSCRIPTION_ID: ${{ secrets.azureSubscriptionId }}
+    steps:
+      - name: Baixar templates
+        uses: actions/checkout@v7
+        with:
+          repository: samela-pessoa/infrastructure-terraform-ci-cd
+          ref: main
+          token: ${{ secrets.tokenModulos || github.token }}
+          path: templates
+          persist-credentials: false
+      - name: Baixar infraestrutura
+        uses: actions/checkout@v7
+        with:
+          path: infra
+          persist-credentials: false
+      - name: Plan
+        run: sh templates/scripts/terraform.sh plan
+        env:
+          TOKEN_MODULOS: ${{ secrets.tokenModulos }}
+          VARIAVEIS: ${{ inputs.variaveis }}
+      # O tfplan pode conter valor sensível: fica guardado por um dia.
+      - name: Publicar plan
+        uses: actions/upload-artifact@v7
+        with:
+          name: tfplan
+          path: infra/environments/${{ inputs.ambiente }}/tfplan
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+      - name: Publicar resultados
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: resultados-plan
+          path: resultados
+          overwrite: true
+
+  deploy:
+    name: Deploy
+    needs: plan
+    runs-on: ${{ fromJSON(inputs.poolsPorJob).deploy || 'ubuntu-latest' }}
+    # A aprovação é configurada no environment do repositório de infraestrutura.
+    environment: ${{ inputs.ambiente }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ secrets.azureClientId }}
+      ARM_TENANT_ID: ${{ secrets.azureTenantId }}
+      ARM_SUBSCRIPTION_ID: ${{ secrets.azureSubscriptionId }}
+    steps:
+      - name: Baixar templates
+        uses: actions/checkout@v7
+        with:
+          repository: samela-pessoa/infrastructure-terraform-ci-cd
+          ref: main
+          token: ${{ secrets.tokenModulos || github.token }}
+          path: templates
+          persist-credentials: false
+      - name: Baixar infraestrutura
+        uses: actions/checkout@v7
+        with:
+          path: infra
+          persist-credentials: false
+      - name: Baixar plan
+        uses: actions/download-artifact@v8
+        with:
+          name: tfplan
+          path: infra/environments/${{ inputs.ambiente }}
+      - name: Deploy
+        run: sh templates/scripts/terraform.sh deploy
+        env:
+          TOKEN_MODULOS: ${{ secrets.tokenModulos }}
+      - name: Publicar resultados
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: resultados-deploy
+          path: resultados
+          overwrite: true
+
+  resumo:
+    name: Resumo
+    needs: [quality, seguranca, plan, deploy]
+    if: ${{ !cancelled() }}
+    runs-on: ${{ fromJSON(inputs.poolsPorJob).resumo || 'ubuntu-latest' }}
+    # Erro no relatório não derruba a entrega.
+    continue-on-error: true
+    steps:
+      - name: Baixar templates
+        uses: actions/checkout@v7
+        with:
+          repository: samela-pessoa/infrastructure-terraform-ci-cd
+          ref: main
+          token: ${{ secrets.tokenModulos || github.token }}
+          path: templates
+          persist-credentials: false
+      - name: Baixar resultados
+        uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          pattern: resultados-*
+          path: resultados
+      - name: Resumo
+        run: sh templates/scripts/terraform.sh resumo | tee -a "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,42 @@
+# Estágio Plan: gera o plan e o publica. Só na branch do ambiente.
+parameters:
+  - name: contexto
+    displayName: Contexto (produto, componente, ambiente, branch)
+    type: object
+  - name: opcoes
+    displayName: Opções (operacao, confirmacao, gates, variaveis, serviceConnection, poolsPorJob)
+    type: object
+
+stages:
+  - stage: Plan
+    displayName: Plan
+    dependsOn: Quality
+    condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'), eq(variables['Build.SourceBranch'], 'refs/heads/${{ parameters.contexto.branch }}'))
+    variables:
+      - template: ../variables/contexto.yml
+        parameters:
+          contexto: ${{ parameters.contexto }}
+          opcoes: ${{ parameters.opcoes }}
+    jobs:
+      - job: Plan
+        displayName: Plan
+        ${{ if containsKey(parameters.opcoes.poolsPorJob, 'plan') }}:
+          pool: ${{ parameters.opcoes.poolsPorJob.plan }}
+        ${{ else }}:
+          pool:
+            vmImage: ubuntu-latest
+        steps:
+          - template: ../steps/baixar-repositorios.yml
+          - template: ../steps/executar-com-login.yml
+            parameters:
+              comando: plan
+              titulo: Plan
+              serviceConnection: ${{ parameters.opcoes.serviceConnection }}
+              variaveis: ${{ parameters.opcoes.variaveis }}
+          # O tfplan pode conter valor sensível: trate o artefato como interno.
+          - publish: $(Pipeline.Workspace)/s/infra/environments/${{ parameters.contexto.ambiente }}/tfplan
+            artifact: tfplan
+            displayName: Publicar plan
+          - template: ../steps/publicar-resultados.yml
+            parameters:
+              job: plan

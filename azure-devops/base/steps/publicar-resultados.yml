@@ -1,0 +1,12 @@
+# Guarda os resultados do job para o Resumo, mesmo quando um passo falha.
+parameters:
+  - name: job
+    displayName: Nome do job
+    type: string
+
+steps:
+  - publish: $(Pipeline.Workspace)/resultados
+    artifact: resultados-${{ parameters.job }}-$(System.JobAttempt)
+    displayName: Publicar resultados
+    condition: not(canceled())
+    continueOnError: true

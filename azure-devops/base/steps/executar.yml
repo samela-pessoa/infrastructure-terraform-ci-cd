@@ -1,0 +1,14 @@
+# Roda um comando do script comum, sem login na cloud.
+parameters:
+  - name: comando
+    displayName: Comando do terraform.sh
+    type: string
+  - name: titulo
+    displayName: Nome exibido no passo
+    type: string
+
+steps:
+  - bash: sh "$DIR_TEMPLATES/scripts/terraform.sh" ${{ parameters.comando }}
+    displayName: ${{ parameters.titulo }}
+    env:
+      TOKEN_MODULOS: $(TOKEN_MODULOS)

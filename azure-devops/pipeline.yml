@@ -1,0 +1,101 @@
+# Entrada única: monta os estágios Quality, Plan, Deploy e Resumo.
+parameters:
+  - name: produto
+    displayName: Produto
+    type: string
+  - name: componente
+    displayName: Componente
+    type: string
+  - name: ambiente
+    displayName: Ambiente
+    type: string
+    values: [dev, test, prod]
+  - name: branchDoAmbiente
+    displayName: Branch que libera Plan e Deploy
+    type: string
+    default: main
+  - name: operacao
+    displayName: Operação
+    type: string
+    default: criar
+    values: [criar, destruir]
+  - name: confirmacao
+    displayName: Na destruição, repete o nome do ambiente
+    type: string
+    default: ''
+  - name: gates
+    displayName: "Exceções de lint, testes e seguranca. Exemplo: testes=block"
+    type: string
+    default: ''
+  - name: variaveis
+    displayName: JSON com variáveis do Terraform que não ficam no tfvars
+    type: string
+    default: ''
+  - name: serviceConnection
+    displayName: Service connection do Azure, com federação de identidade
+    type: string
+  - name: poolsPorJob
+    displayName: Pool de cada job (quality, seguranca, plan, deploy, resumo)
+    type: object
+    default: {}
+
+stages:
+  - template: base/stages/quality.yml
+    parameters:
+      contexto:
+        produto: ${{ parameters.produto }}
+        componente: ${{ parameters.componente }}
+        ambiente: ${{ parameters.ambiente }}
+        branch: ${{ parameters.branchDoAmbiente }}
+      opcoes:
+        operacao: ${{ parameters.operacao }}
+        confirmacao: ${{ parameters.confirmacao }}
+        gates: ${{ parameters.gates }}
+        variaveis: ${{ parameters.variaveis }}
+        serviceConnection: ${{ parameters.serviceConnection }}
+        poolsPorJob: ${{ parameters.poolsPorJob }}
+
+  - template: base/stages/plan.yml
+    parameters:
+      contexto:
+        produto: ${{ parameters.produto }}
+        componente: ${{ parameters.componente }}
+        ambiente: ${{ parameters.ambiente }}
+        branch: ${{ parameters.branchDoAmbiente }}
+      opcoes:
+        operacao: ${{ parameters.operacao }}
+        confirmacao: ${{ parameters.confirmacao }}
+        gates: ${{ parameters.gates }}
+        variaveis: ${{ parameters.variaveis }}
+        serviceConnection: ${{ parameters.serviceConnection }}
+        poolsPorJob: ${{ parameters.poolsPorJob }}
+
+  - template: base/stages/deploy.yml
+    parameters:
+      contexto:
+        produto: ${{ parameters.produto }}
+        componente: ${{ parameters.componente }}
+        ambiente: ${{ parameters.ambiente }}
+        branch: ${{ parameters.branchDoAmbiente }}
+      opcoes:
+        operacao: ${{ parameters.operacao }}
+        confirmacao: ${{ parameters.confirmacao }}
+        gates: ${{ parameters.gates }}
+        variaveis: ${{ parameters.variaveis }}
+        serviceConnection: ${{ parameters.serviceConnection }}
+        poolsPorJob: ${{ parameters.poolsPorJob }}
+
+  - template: base/stages/resumo.yml
+    parameters:
+      contexto:
+        produto: ${{ parameters.produto }}
+        componente: ${{ parameters.componente }}
+        ambiente: ${{ parameters.ambiente }}
+        branch: ${{ parameters.branchDoAmbiente }}
+      opcoes:
+        operacao: ${{ parameters.operacao }}
+        confirmacao: ${{ parameters.confirmacao }}
+        gates: ${{ parameters.gates }}
+        variaveis: ${{ parameters.variaveis }}
+        serviceConnection: ${{ parameters.serviceConnection }}
+        poolsPorJob: ${{ parameters.poolsPorJob }}
