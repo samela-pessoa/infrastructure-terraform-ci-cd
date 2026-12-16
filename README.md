@@ -113,7 +113,11 @@ Para AWS ou GCP, o script é o mesmo. Muda o login do Plan e do Deploy.
 - As três pipelines em um simulador, com os passos executados de verdade: pull request, criação, aprovação recusada (GitHub Actions e Jenkins), destruição recusada e destruição completa.
 - Os arquivos do GitHub Actions e a pipeline expandida do Azure DevOps contra os schemas oficiais.
 
+**Testado no GitHub Actions**
+
+- O script (`lint`, `validate` e `testes`), pelo workflow `validar` dos repositórios de ambiente de Azure, AWS e GCP, sem token.
+
 **Ainda não testado**
 
-- Execução no GitHub Actions, no Azure DevOps e no Jenkins.
+- A pipeline completa (`pipeline.yml`, com Plan, aprovação e Deploy) no GitHub Actions, e a execução no Azure DevOps e no Jenkins.
 - Login no Azure, backend `azurerm`, `plan` e `apply` na cloud.
